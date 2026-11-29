@@ -1,4 +1,4 @@
-# Vector symbolic architecture (VSA)
+# Vector Symbolic Architecture (VSA)
 
 Vector symbolic architecture for Silver. A hypervector is a dense `float64`
 vector; a model chooses its alphabet and binding/inversion rules. One shared
