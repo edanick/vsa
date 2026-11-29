@@ -1,0 +1,16 @@
+{
+    name: "vsa_checks",
+    version: "0.1.0",
+    description: "Checks for the vector symbolic architecture bundle",
+    author: "Silver",
+    copyright: "Copyright 2026",
+    entry: "tests/vsa_checks.sr",
+    sources: [
+        "tests/vsa_checks.sr"
+    ],
+    imports: [
+        "deps/ndarray.qs",
+        "vsa.qs"
+    ],
+    output: "tests/output/vsa_checks.exe"
+}

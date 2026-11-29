@@ -1,0 +1,16 @@
+{
+    name: "vsa",
+    version: "0.1.0",
+    description: "Vector symbolic architecture: hypervector algebras, binding, bundling, permutation, similarity, associative memory, and centroid classification",
+    author: "Silver",
+    copyright: "Copyright 2026",
+    type: "quicksilver",
+    entry: "src/vsa.sr",
+    sources: [
+        "src"
+    ],
+    imports: [
+        "deps/ndarray.qs"
+    ],
+    output: "vsa.qs"
+}

@@ -1,0 +1,288 @@
+import * from vsa;
+
+import * from ndarray;
+
+import * from math;
+
+
+void main() {
+    binarySpatterCodeChecks();
+    multiplyAddPermuteChecks();
+    holographicReducedRepresentationChecks();
+    sharedOperationChecks();
+    memoryChecks();
+    classifierChecks();
+    fourierChecks();
+    vectorDerivedChecks();
+}
+
+void binarySpatterCodeChecks() {
+    HypervectorModel model = HypervectorModel.BinarySpatterCode;
+    RandomSource randomness = new RandomSource(12345);
+    Hypervector key = hypervectorRandom(model, 128, randomness);
+    Hypervector value = hypervectorRandom(model, 128, randomness);
+    Hypervector identity = hypervectorIdentity(model, 128);
+
+    requireTrue(key.dimensions() == 128, "binary spatter code dimensionality");
+    requireTrue(identity.dimensions() == 128, "identity dimensionality");
+
+    Hypervector bound = bind(key, value);
+    Hypervector recovered = unbind(key, bound);
+    requireTrue(hypervectorsEqual(recovered, value), "binary spatter code unbind recovers value");
+    requireTrue(hypervectorsEqual(bind(key, identity), key), "binary spatter code identity");
+    requireTrue(hypervectorsEqual(inverse(key), key), "binary spatter code self inverse");
+
+    Hypervector negated = negative(key);
+    requireTrue(hypervectorsEqual(negative(negated), key), "binary spatter code double negation");
+    requireTrue(hypervectorsEqual(negative(negative(key)), key), "binary spatter code negation involution");
+
+    printline("binary spatter code checks passed");
+}
+
+void multiplyAddPermuteChecks() {
+    HypervectorModel model = HypervectorModel.MultiplyAddPermute;
+    RandomSource randomness = new RandomSource(54321);
+    Hypervector key = hypervectorRandom(model, 256, randomness);
+    Hypervector value = hypervectorRandom(model, 256, randomness);
+    Hypervector identity = hypervectorIdentity(model, 256);
+
+    Hypervector bound = bind(key, value);
+    Hypervector recovered = unbind(key, bound);
+    requireTrue(hypervectorsEqual(recovered, value), "multiply add permute unbind recovers value");
+    requireTrue(hypervectorsEqual(bind(key, identity), key), "multiply add permute identity");
+    requireTrue(hypervectorsEqual(inverse(key), key), "multiply add permute self inverse");
+    requireClose(cosineSimilarity(key, key), 1.0, 1e-9, "multiply add permute self similarity");
+
+    Hypervector summed = bundle(key, value);
+    Hypervector normalized = normalize(summed);
+    for (int index = 0; index < normalized.dimensions(); index++) {
+        requireTrue(normalized.at(index) == 1.0 || normalized.at(index) == -1.0, "multiply add permute normalized bipolar");
+    }
+
+    printline("multiply add permute checks passed");
+}
+
+void holographicReducedRepresentationChecks() {
+    HypervectorModel model = HypervectorModel.HolographicReducedRepresentation;
+    RandomSource randomness = new RandomSource(999);
+    int dimensions = 256;
+    Hypervector key = hypervectorRandom(model, dimensions, randomness);
+    Hypervector value = hypervectorRandom(model, dimensions, randomness);
+    Hypervector identity = hypervectorIdentity(model, dimensions);
+
+    requireClose(cosineSimilarity(key, key), 1.0, 1e-9, "holographic self similarity");
+    requireClose(sumOfSquares(key.components()), 1.0, 1e-9, "holographic unit length");
+
+    Hypervector bound = bind(key, value);
+    Hypervector recovered = unbind(key, bound);
+    requireTrue(cosineSimilarity(recovered, value) > 0.5, "holographic unbind recovers value approximately");
+    requireTrue(hypervectorsEqual(bind(key, identity), key), "holographic identity");
+    requireTrue(cosineSimilarity(bind(key, inverse(key)), identity) > 0.5, "holographic inverse binding approximately identity");
+
+
+    // Circular convolution identity check on a concrete vector.
+    Hypervector concrete = new Hypervector(model, [1.0, 2.0, 3.0, 4.0]);
+    Hypervector conv = bind(concrete, hypervectorIdentity(model, 4));
+    requireClose(conv.at(0), 1.0, 1e-12, "circular convolution identity first");
+    requireClose(conv.at(1), 2.0, 1e-12, "circular convolution identity second");
+    requireClose(conv.at(2), 3.0, 1e-12, "circular convolution identity third");
+    requireClose(conv.at(3), 4.0, 1e-12, "circular convolution identity fourth");
+
+    printline("holographic reduced representation checks passed");
+}
+
+void sharedOperationChecks() {
+    HypervectorModel model = HypervectorModel.MultiplyAddPermute;
+    RandomSource randomness = new RandomSource(777);
+    int dimensions = 128;
+    Hypervector a = hypervectorRandom(model, dimensions, randomness);
+    Hypervector b = hypervectorRandom(model, dimensions, randomness);
+    Hypervector c = hypervectorRandom(model, dimensions, randomness);
+
+    // Permutation is invertible.
+    Hypervector shifted = permute(a, 3);
+    Hypervector unshifted = permute(shifted, -3);
+    requireTrue(hypervectorsEqual(unshifted, a), "permute inverse");
+    requireTrue(hypervectorsEqual(permute(a, dimensions), a), "permute full rotation");
+    requireClose(cosineSimilarity(shifted, permute(a, 3)), 1.0, 1e-9, "permuted self similarity");
+
+    // Permuted binding commutes with permutation for multiply add permute.
+    Hypervector left = bind(permute(a, 1), permute(b, 1));
+    Hypervector right = permute(bind(a, b), 1);
+    requireTrue(hypervectorsEqual(left, right), "multiply add permute permute commutes with bind");
+
+    // multiset equals repeated bundle.
+    Hypervector[] vectors = [a, b, c];
+    Hypervector many = multiset(vectors);
+    requireTrue(many.model() == model, "multiset model");
+    requireClose(many.at(0), a.at(0) + b.at(0) + c.at(0), 1e-9, "multiset first component");
+
+    // hash table: unbinding a key recovers the value.
+    Hypervector key1 = hypervectorRandom(model, dimensions, randomness);
+    Hypervector key2 = hypervectorRandom(model, dimensions, randomness);
+    Hypervector val1 = hypervectorRandom(model, dimensions, randomness);
+    Hypervector val2 = hypervectorRandom(model, dimensions, randomness);
+    Hypervector table = hashTable([key1, key2], [val1, val2]);
+    Hypervector query = unbind(key1, table);
+    requireTrue(cosineSimilarity(query, val1) > 0.5, "hash table unbind key1");
+    requireTrue(cosineSimilarity(query, val1) > cosineSimilarity(query, val2), "hash table picks val1");
+
+    // bundle sequence length and model.
+    Hypervector sequence = bundleSequence([a, b, c]);
+    requireTrue(sequence.dimensions() == dimensions, "bundle sequence dimensions");
+
+    // hamming similarity.
+    requireTrue(hammingSimilarity(a, a) == dimensions, "hamming self");
+    requireTrue(hammingSimilarity(a, negative(a)) == 0, "hamming negated");
+
+    // cleanup.
+    Hypervector[] memory = [a, b, c];
+    Hypervector cleaned = cleanup(a, memory, 0.0);
+    requireTrue(hypervectorsEqual(cleaned, a), "cleanup returns most similar");
+
+    printline("shared operation checks passed");
+}
+
+void memoryChecks() {
+    HypervectorModel model = HypervectorModel.MultiplyAddPermute;
+    RandomSource randomness = new RandomSource(31415);
+    int dimensions = 256;
+    AssociativeMemory memory = new AssociativeMemory(model, dimensions);
+    requireTrue(memory.count() == 0, "memory starts empty");
+
+    Hypervector a = hypervectorRandom(model, dimensions, randomness);
+    Hypervector b = hypervectorRandom(model, dimensions, randomness);
+    Hypervector c = hypervectorRandom(model, dimensions, randomness);
+    memory.add(a);
+    memory.add(b);
+    memory.add(c);
+    requireTrue(memory.count() == 3, "memory count");
+    requireTrue(memory.nearestIndex(a) == 0, "memory nearest self");
+    requireTrue(hypervectorsEqual(memory.query(b), b), "memory query returns stored");
+    requireTrue(memory.scores(a).length == 3, "memory scores length");
+    requireClose(memory.scores(a)[0], 1.0, 1e-9, "memory self score");
+
+    printline("associative memory checks passed");
+}
+
+void classifierChecks() {
+    HypervectorModel model = HypervectorModel.MultiplyAddPermute;
+    int dimensions = 256;
+    CentroidClassifier classifier = new CentroidClassifier(model, dimensions, 2);
+    requireTrue(classifier.classCount() == 2, "classifier class count");
+    requireTrue(classifier.dimensions() == dimensions, "classifier dimensions");
+
+    RandomSource randomness = new RandomSource(2718);
+    // Two well-separated prototypes.
+    Hypervector protoA = hypervectorRandom(model, dimensions, randomness);
+    Hypervector protoB = hypervectorRandom(model, dimensions, randomness);
+
+    // Add several examples for each class.
+    for (int repeat = 0; repeat < 5; repeat++) {
+        classifier.add(protoA, 0, 1.0);
+        classifier.add(protoB, 1, 1.0);
+    }
+
+    requireTrue(classifier.predict(protoA) == 0, "classifier predicts class A");
+    requireTrue(classifier.predict(protoB) == 1, "classifier predicts class B");
+    requireTrue(classifier.scores(protoA).length == 2, "classifier scores length");
+
+    classifier.reset();
+    requireTrue(classifier.predict(protoA) == 0, "classifier reset deterministic");
+
+    printline("centroid classifier checks passed");
+}
+
+void fourierChecks() {
+    int dimensions = 256;
+    RandomSource randomness = new RandomSource(161803);
+    FourierHypervector identity = fourierIdentity(dimensions);
+    FourierHypervector key = fourierRandom(dimensions, randomness);
+    FourierHypervector value = fourierRandom(dimensions, randomness);
+
+    requireTrue(identity.dimensions() == dimensions, "fourier identity dimensions");
+    requireClose(fourierSimilarity(key, key), 1.0, 1e-9, "fourier self similarity");
+
+    FourierHypervector bound = fourierBind(key, value);
+    FourierHypervector recovered = fourierUnbind(key, bound);
+    requireClose(fourierSimilarity(recovered, value), 1.0, 1e-6, "fourier unbind recovers value");
+
+    FourierHypervector boundIdentity = fourierBind(key, identity);
+    requireClose(fourierSimilarity(boundIdentity, key), 1.0, 1e-9, "fourier identity binding");
+
+    FourierHypervector shifted = fourierPermute(key, 2);
+    FourierHypervector unshifted = fourierPermute(shifted, -2);
+    requireClose(fourierSimilarity(unshifted, key), 1.0, 1e-9, "fourier permute inverse");
+
+    FourierHypervector negated = fourierNegative(key);
+    requireClose(fourierSimilarity(negated, key), -1.0, 1e-9, "fourier negative");
+
+    FourierHypervector normalized = fourierNormalize(fourierBundle(key, value));
+    for (int index = 0; index < normalized.dimensions(); index++) {
+        float64 re = normalized.realAt(index);
+        float64 im = normalized.imaginaryAt(index);
+        requireClose(math.sqrt(re * re + im * im), 1.0, 1e-6, "fourier normalized magnitude");
+    }
+
+    printline("fourier checks passed");
+}
+
+
+void vectorDerivedChecks() {
+    int dimensions = 4;
+    RandomSource randomness = new RandomSource(1234);
+    VectorDerivedHypervector key = vectorDerivedRandom(dimensions, randomness);
+    VectorDerivedHypervector value = vectorDerivedRandom(dimensions, randomness);
+    VectorDerivedHypervector identity = vectorDerivedIdentity(dimensions);
+
+    requireTrue(key.dimensions() == dimensions, "vector-derived dimensions");
+    requireTrue(key.blockSize() == 2, "vector-derived block size");
+    requireClose(vectorDerivedCosineSimilarity(key, key), 1.0, 1e-9, "vector-derived self similarity");
+    requireClose(sumOfSquares(key.components()), 1.0, 1e-9, "vector-derived unit length");
+
+    // Binding with identity preserves the vector.
+    VectorDerivedHypervector boundIdentity = vectorDerivedBind(key, identity);
+    requireClose(vectorDerivedCosineSimilarity(boundIdentity, key), 1.0, 1e-9, "vector-derived identity");
+
+    VectorDerivedHypervector shifted = vectorDerivedPermute(key, 1);
+    VectorDerivedHypervector unshifted = vectorDerivedPermute(shifted, -1);
+    requireClose(vectorDerivedCosineSimilarity(unshifted, key), 1.0, 1e-9, "vector-derived permute inverse");
+
+    VectorDerivedHypervector bound = vectorDerivedBind(key, value);
+    requireTrue(bound.dimensions() == dimensions, "vector-derived bind dimensions");
+
+    VectorDerivedHypervector negated = vectorDerivedNegative(key);
+    requireClose(vectorDerivedCosineSimilarity(negated, key), -1.0, 1e-9, "vector-derived negative");
+
+    printline("vector-derived checks passed");
+}
+
+bool hypervectorsEqual(Hypervector left, Hypervector right) {
+    if (left.model() != right.model()) {
+        return false;
+    }
+    if (left.dimensions() != right.dimensions()) {
+        return false;
+    }
+    for (int index = 0; index < left.dimensions(); index++) {
+        if (math.abs(left.at(index) - right.at(index)) > 1e-9) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void requireTrue(bool condition, string description) {
+    if (condition == false) {
+        printline("FAILED: " + description);
+        throw description;
+    }
+}
+
+void requireClose(float64 actual, float64 expected, float64 tolerance, string description) {
+    float64 difference = math.abs(actual - expected);
+    if (difference > tolerance) {
+        printline("FAILED: " + description + " actual=" + actual + " expected=" + expected);
+        throw description;
+    }
+}
